@@ -12,6 +12,8 @@ sudo apt install xinput x11-xserver-utils
 ```
 Check the session type with `echo $XDG_SESSION_TYPE`. It must print `x11`.
 
+Tablet mode supports the built-in display only, so disconnect external monitors before rotating. Stylus and pen input is not rotated with the display. Install `libnotify-bin` to see a popup when the toggle fails.
+
 ## What's this?
 This is a script for 2-in-1 laptops. It allows one to disable/re-enable the keyboard and touchpad. It was specifically designed to run on an HP ENVY x360; however, it should work on any HP 2-in-1 running Ubuntu 20+. Your mileage may vary!
 
