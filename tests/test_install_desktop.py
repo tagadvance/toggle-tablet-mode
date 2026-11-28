@@ -59,7 +59,7 @@ def test_writes_the_launchers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
             'Version=1.0\n'
             'Type=Application\n'
             'Terminal=false\n'
-            f'Exec={clone}/toggle-tablet-mode.py{argument}\n'
+            f'Exec="{clone}/toggle-tablet-mode.py"{argument}\n'
             f'Name={title}\n'
             f'Comment={title}\n'
             f'Icon={clone}/{icon}\n'
@@ -73,3 +73,16 @@ def test_creates_the_applications_directory(
     applications = install(tmp_path / 'clone', tmp_path / 'home', monkeypatch)
 
     assert sorted(p.name for p in applications.iterdir()) == sorted(LAUNCHERS)
+
+
+def test_quotes_a_clone_path_with_reserved_characters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clone = tmp_path / 'my "clone" $HOME `x` \\ 100%'
+
+    applications = install(clone, tmp_path / 'home', monkeypatch)
+
+    lines = (applications / 'toggle-left.desktop').read_text().splitlines()
+    escaped = 'my \\\\"clone\\\\" \\\\$HOME \\\\`x\\\\` \\\\\\\\ 100%%'
+    assert f'Exec="{tmp_path}/{escaped}/toggle-tablet-mode.py" left' in lines
+    assert f'Icon={clone}/toggle-left.png' in lines
