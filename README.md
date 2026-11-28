@@ -8,15 +8,16 @@
 Please note that **Wayland is not supported**.
 ```bash
 sudo apt-get update
-sudo apt install xinput
+sudo apt install xinput x11-xserver-utils
 ```
+Check the session type with `echo $XDG_SESSION_TYPE`. It must print `x11`.
 
 ## What's this?
 This is a script for 2-in-1 laptops. It allows one to disable/re-enable the keyboard and touchpad. It was specifically designed to run on an HP ENVY x360; however, it should work on any HP 2-in-1 running Ubuntu 20+. Your mileage may vary!
 
 ## Installation
 ```bash
-mkdir -p ~/git; cd ~/git; git clone git@github.com:tagadvance/toggle-tablet-mode.git
+mkdir -p ~/git; cd ~/git; git clone https://github.com/tagadvance/toggle-tablet-mode.git
 cd toggle-tablet-mode
 # create shortcut
 ./install-desktop.py
@@ -25,6 +26,36 @@ cd toggle-tablet-mode
 Finally, add the toggle button to your dock/favorites. Tap the icon to disable or re-enable your keyboard and touchpad.
 
 ![toggle icon](toggle.png)
+
+The installer creates four launchers:
+
+| Icon | Launcher | What it does |
+| --- | --- | --- |
+| ![toggle](toggle.png) | Toggle Tablet Mode | Disables or re-enables the keyboard and touchpad. Resets the screen to normal orientation. |
+| ![toggle left](toggle-left.png) | Toggle Tablet Mode and Rotate Left | Rotates the screen left and disables the keyboard and touchpad. Tap it again while rotated left to restore laptop mode. |
+| ![toggle right](toggle-right.png) | Toggle Tablet Mode and Rotate Right | Rotates the screen right and disables the keyboard and touchpad. Tap it again while rotated right to restore laptop mode. |
+| ![toggle inverted](toggle-inverted.png) | Toggle Tablet Mode and Invert Display | Turns the screen upside down and disables the keyboard and touchpad. Tap it again while inverted to restore laptop mode. |
+
+The touchscreen is rotated together with the display.
+
+If you move the clone, re-run `./install-desktop.py`. The launchers store its absolute path.
+
+## Recovery
+If the keyboard and touchpad are disabled and you cannot tap a launcher:
+
+1. Tap the plain "Toggle Tablet Mode" launcher. It re-enables input and resets the screen.
+2. Otherwise, plug in a USB keyboard or mouse. External devices are never disabled. Open a terminal and run:
+   ```bash
+   xinput enable "AT Translated Set 2 keyboard"
+   xrandr -o normal
+   ```
+   Then run `xinput list` to find the touchpad id, and `xinput enable <id>`.
+3. As a last resort, log out or reboot. The changes do not survive a new X session.
+
+## Uninstall
+```bash
+rm ~/.local/share/applications/toggle{,-left,-right,-inverted}.desktop
+```
 
 ## Inspiration
 The following two Ask Ubuntu questions served as the inspiration for this script.
