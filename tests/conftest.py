@@ -1,4 +1,5 @@
 import importlib.util
+import subprocess
 from pathlib import Path
 from types import ModuleType
 
@@ -27,10 +28,13 @@ class FakeRun:
 
     def __init__(self, responses: dict[tuple[str, ...], str]) -> None:
         self.responses = responses
+        self.failures: set[tuple[str, ...]] = set()
         self.calls: list[tuple[str, ...]] = []
 
     def __call__(self, *args: str) -> str:
         self.calls.append(args)
+        if args in self.failures:
+            raise subprocess.CalledProcessError(1, list(args), '', 'simulated failure')
         return self.responses.get(args, '')
 
     def changes(self) -> list[tuple[str, ...]]:

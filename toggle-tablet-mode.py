@@ -31,8 +31,13 @@ def main(args: list[str]) -> int:
         enabled = False
         display = orientation
 
-    set_input_enabled(enabled)
-    set_display_orientation(display)
+    # rotate first so a failed rotation never leaves input disabled
+    if enabled:
+        set_input_enabled(True)
+        set_display_orientation(display)
+    else:
+        set_display_orientation(display)
+        set_input_enabled(False)
     return 0
 
 

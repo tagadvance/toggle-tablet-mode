@@ -170,6 +170,14 @@ def rotate(orientation: str) -> tuple[str, ...]:
     return ('xrandr', '-o', orientation)
 
 
+def expected_changes(state: str, display: str) -> list[tuple[str, ...]]:
+    """Input is enabled before rotating and disabled only after rotating."""
+    input_changes = [enable('12', state), enable('11', state)]
+    if state == '1':
+        return [*input_changes, rotate(display)]
+    return [rotate(display), *input_changes]
+
+
 @pytest.mark.parametrize(
     ('keyboard', 'touchpad', 'state'), [(1, 0, '0'), (0, 1, '1'), (1, 1, '0')]
 )
@@ -184,9 +192,7 @@ def test_no_argument_sets_both_devices_opposite_the_keyboard(
     monkeypatch.setattr(toggle, 'run', run)
 
     assert toggle.main([]) == 0
-    assert sorted(run.changes()) == sorted(
-        [enable('12', state), enable('11', state), rotate('normal')]
-    )
+    assert run.changes() == expected_changes(state, 'normal')
 
 
 @pytest.mark.parametrize(
@@ -218,6 +224,17 @@ def test_orientation_sets_both_devices_to_one_state(
     monkeypatch.setattr(toggle, 'run', run)
 
     assert toggle.main([requested]) == 0
-    assert sorted(run.changes()) == sorted(
-        [enable('12', state), enable('11', state), rotate(display)]
-    )
+    assert run.changes() == expected_changes(state, display)
+
+
+def test_failed_rotation_does_not_disable_input(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = fake_run()
+    run.failures.add(rotate('left'))
+    monkeypatch.setattr(toggle, 'run', run)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        toggle.main(['left'])
+    assert enable('12', '0') not in run.calls
+    assert enable('11', '0') not in run.calls
