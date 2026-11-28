@@ -77,12 +77,14 @@ def toggle_display_orientation(orientation: str) -> None:
 
 
 def get_orientation() -> str:
-    line = next(
-        line
-        for line in run('xrandr', '--query', '--verbose').splitlines()
-        if 'eDP' in line
+    m = re.search(
+        r'^eDP\S*\s+connected\s+(?:primary\s+)?\S+\s+\(0x[0-9a-f]+\)\s+(\w+)',
+        run('xrandr', '--query', '--verbose'),
+        re.MULTILINE,
     )
-    return line.split(' ')[5]
+    if m is None:
+        raise ToggleError('cannot read the eDP display orientation from xrandr')
+    return m.group(1)
 
 
 def set_display_orientation(orientation: str) -> None:

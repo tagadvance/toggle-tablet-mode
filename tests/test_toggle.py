@@ -113,3 +113,31 @@ def test_missing_enabled_property_raises_a_clear_error(
 
     with pytest.raises(toggle.ToggleError, match='Device Enabled'):
         toggle.is_enabled('12')
+
+
+@pytest.mark.parametrize('orientation', ['normal', 'left', 'right', 'inverted'])
+@pytest.mark.parametrize('primary', [True, False])
+def test_reads_display_orientation(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    orientation: str,
+    primary: bool,
+) -> None:
+    output = xrandr(orientation, primary)
+    monkeypatch.setattr(
+        toggle, 'run', FakeRun({('xrandr', '--query', '--verbose'): output})
+    )
+
+    assert toggle.get_orientation() == orientation
+
+
+def test_unreadable_orientation_raises_a_clear_error(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = 'eDP connected (normal left inverted right x axis y axis)\n'
+    monkeypatch.setattr(
+        toggle, 'run', FakeRun({('xrandr', '--query', '--verbose'): output})
+    )
+
+    with pytest.raises(toggle.ToggleError, match='orientation'):
+        toggle.get_orientation()
