@@ -17,6 +17,8 @@ Tablet mode supports the built-in display only, so disconnect external monitors 
 ## What's this?
 This is a script for 2-in-1 laptops. It allows one to disable/re-enable the keyboard and touchpad. It was specifically designed to run on an HP ENVY x360; however, it should work on any HP 2-in-1 running Ubuntu 20+. Your mileage may vary!
 
+On GNOME, tablet mode also turns the on-screen keyboard on so the lock screen can still be unlocked. It turns the on-screen keyboard off again when the keyboard is re-enabled, which overrides the "Screen Keyboard" accessibility setting.
+
 ## Installation
 ```bash
 mkdir -p ~/git; cd ~/git; git clone https://github.com/tagadvance/toggle-tablet-mode.git
@@ -53,6 +55,8 @@ If the keyboard and touchpad are disabled and you cannot tap a launcher:
    ```
    Then run `xinput list` to find the touchpad id, and `xinput enable <id>`.
 3. As a last resort, log out or reboot. The changes do not survive a new X session.
+
+On desktops other than GNOME, a locked screen in tablet mode needs a USB keyboard to unlock.
 
 ## Uninstall
 ```bash
