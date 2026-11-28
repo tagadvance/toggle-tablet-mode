@@ -1,5 +1,9 @@
 # Toggle Tablet Mode -- Debian/Ubuntu on an ENVY x360
 
+[![CI](https://img.shields.io/github/actions/workflow/status/tagadvance/toggle-tablet-mode/ci.yml)](https://github.com/tagadvance/toggle-tablet-mode/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/tagadvance/toggle-tablet-mode)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
+
 ## Support
 Please note that **Wayland is not supported**.
 ```bash
