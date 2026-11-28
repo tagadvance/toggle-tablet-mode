@@ -7,8 +7,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def load_script(filename: str) -> ModuleType:
-    path = ROOT / filename
+def load_script(path: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location(path.stem.replace('-', '_'), path)
     assert spec is not None
     assert spec.loader is not None
@@ -19,7 +18,7 @@ def load_script(filename: str) -> ModuleType:
 
 @pytest.fixture
 def toggle() -> ModuleType:
-    return load_script('toggle-tablet-mode.py')
+    return load_script(ROOT / 'toggle-tablet-mode.py')
 
 
 class FakeRun:

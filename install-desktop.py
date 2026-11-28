@@ -3,76 +3,34 @@
 import os
 import stat
 
-dir_path = os.path.dirname(os.path.realpath(__file__))
+LAUNCHERS = [
+    ('toggle', '', 'Toggle Tablet Mode'),
+    ('toggle-left', ' left', 'Toggle Tablet Mode and Rotate Left'),
+    ('toggle-right', ' right', 'Toggle Tablet Mode and Rotate Right'),
+    ('toggle-inverted', ' inverted', 'Toggle Tablet Mode and Invert Display'),
+]
 
-path = os.path.expanduser('~/.local/share/applications/toggle.desktop')
-with open(path, 'w') as w:
-    w.write(
-        """\
+
+def main() -> None:
+    dir_path = os.path.dirname(os.path.realpath(__file__))
+    for name, argument, title in LAUNCHERS:
+        path = os.path.expanduser(f'~/.local/share/applications/{name}.desktop')
+        with open(path, 'w') as w:
+            w.write(
+                f"""\
 #!/usr/bin/env xdg-open
 [Desktop Entry]
 Version=1.0
 Type=Application
 Terminal=false
-Exec=%s/toggle-tablet-mode.py
-Name=Toggle Tablet Mode
-Comment=Toggle Tablet Mode
-Icon=%s/toggle.png
+Exec={dir_path}/toggle-tablet-mode.py{argument}
+Name={title}
+Comment={title}
+Icon={dir_path}/{name}.png
 """
-        % (dir_path, dir_path)
-    )
-os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+            )
+        os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
 
-path = os.path.expanduser('~/.local/share/applications/toggle-left.desktop')
-with open(path, 'w') as w:
-    w.write(
-        """\
-#!/usr/bin/env xdg-open
-[Desktop Entry]
-Version=1.0
-Type=Application
-Terminal=false
-Exec=%s/toggle-tablet-mode.py left
-Name=Toggle Tablet Mode and Rotate Left
-Comment=Toggle Tablet Mode and Rotate Left
-Icon=%s/toggle-left.png
-"""
-        % (dir_path, dir_path)
-    )
-os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
 
-path = os.path.expanduser('~/.local/share/applications/toggle-right.desktop')
-with open(path, 'w') as w:
-    w.write(
-        """\
-#!/usr/bin/env xdg-open
-[Desktop Entry]
-Version=1.0
-Type=Application
-Terminal=false
-Exec=%s/toggle-tablet-mode.py right
-Name=Toggle Tablet Mode and Rotate Right
-Comment=Toggle Tablet Mode and Rotate Right
-Icon=%s/toggle-right.png
-"""
-        % (dir_path, dir_path)
-    )
-os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
-
-path = os.path.expanduser('~/.local/share/applications/toggle-inverted.desktop')
-with open(path, 'w') as w:
-    w.write(
-        """\
-#!/usr/bin/env xdg-open
-[Desktop Entry]
-Version=1.0
-Type=Application
-Terminal=false
-Exec=%s/toggle-tablet-mode.py inverted
-Name=Toggle Tablet Mode and Invert Display
-Comment=Toggle Tablet Mode and Invert Display
-Icon=%s/toggle-inverted.png
-"""
-        % (dir_path, dir_path)
-    )
-os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+if __name__ == '__main__':
+    main()
