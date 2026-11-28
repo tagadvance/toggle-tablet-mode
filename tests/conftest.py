@@ -42,21 +42,42 @@ class FakeRun:
         return [
             c
             for c in self.calls
-            if c[:2] == ('xinput', 'set-prop') or c[:2] == ('xrandr', '-o')
+            if c[:2] in (('xinput', 'set-prop'), ('xrandr', '-o'), ('gsettings', 'set'))
         ]
 
 
-@pytest.fixture(autouse=True)
-def notifications(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
-    """Records notify-send calls so no test ever pops a real notification."""
-    sent: list[list[str]] = []
+class FakeSubprocess:
+    """Stands in for subprocess.run: records notify-send and gsettings calls."""
 
-    def fake_subprocess_run(
-        args: list[str], **kwargs: Any
+    def __init__(self) -> None:
+        self.notifications: list[list[str]] = []
+        self.gsettings: list[tuple[str, ...]] = []
+        self.gsettings_error: Exception | None = None
+        self.gsettings_returncode = 0
+
+    def __call__(
+        self, args: list[str], **kwargs: Any
     ) -> subprocess.CompletedProcess[str]:
+        if args[0] == 'gsettings':
+            self.gsettings.append(tuple(args))
+            if self.gsettings_error is not None:
+                raise self.gsettings_error
+            return subprocess.CompletedProcess(
+                args, self.gsettings_returncode, stdout='', stderr=''
+            )
         assert args[0] == 'notify-send'
-        sent.append(args)
+        self.notifications.append(args)
         return subprocess.CompletedProcess(args, 0, stdout='', stderr='')
 
-    monkeypatch.setattr(subprocess, 'run', fake_subprocess_run)
-    return sent
+
+@pytest.fixture(autouse=True)
+def fake_subprocess(monkeypatch: pytest.MonkeyPatch) -> FakeSubprocess:
+    """Replaces subprocess.run so no test ever notifies or touches gsettings."""
+    fake = FakeSubprocess()
+    monkeypatch.setattr(subprocess, 'run', fake)
+    return fake
+
+
+@pytest.fixture
+def notifications(fake_subprocess: FakeSubprocess) -> list[list[str]]:
+    return fake_subprocess.notifications

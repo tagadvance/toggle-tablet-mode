@@ -3,7 +3,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from conftest import FakeRun
+from conftest import FakeRun, FakeSubprocess
 
 XINPUT_LIST = (
     '⎡ Virtual core pointer                    \tid=2\t[master pointer  (3)]\n'
@@ -233,6 +233,22 @@ def touch(orientation: str) -> tuple[str, ...]:
         'Coordinate Transformation Matrix',
         *MATRICES[orientation],
     )
+
+
+def osk(state: str) -> tuple[str, ...]:
+    return (
+        'gsettings',
+        'set',
+        'org.gnome.desktop.a11y.applications',
+        'screen-keyboard-enabled',
+        state,
+    )
+
+
+def interleaved(run: FakeRun, fake_subprocess: FakeSubprocess) -> FakeRun:
+    """Makes run and gsettings record into one list so their order is visible."""
+    run.calls = fake_subprocess.gsettings
+    return run
 
 
 def expected_changes(state: str, display: str) -> list[tuple[str, ...]]:
@@ -479,3 +495,125 @@ def test_failing_notify_send_keeps_the_exit_code(
     monkeypatch.setattr(toggle.subprocess, 'run', failing)
 
     assert toggle.main(['left']) == 1
+
+
+def test_entering_tablet_mode_turns_the_on_screen_keyboard_on_first(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    run = interleaved(fake_run(), fake_subprocess)
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main([]) == 0
+    assert run.changes() == [osk('true'), *expected_changes('0', 'normal')]
+
+
+def test_rotating_into_tablet_mode_turns_the_on_screen_keyboard_on_first(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    run = interleaved(fake_run(), fake_subprocess)
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 0
+    assert run.changes() == [osk('true'), *expected_changes('0', 'left')]
+
+
+def test_leaving_tablet_mode_turns_the_on_screen_keyboard_off_last(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    run = interleaved(fake_run(keyboard=0, touchpad=0), fake_subprocess)
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main([]) == 0
+    assert run.changes() == [*expected_changes('1', 'normal'), osk('false')]
+
+
+def test_leaving_tablet_mode_by_orientation_turns_the_on_screen_keyboard_off_last(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    run = interleaved(
+        fake_run(keyboard=0, touchpad=0, orientation='left'), fake_subprocess
+    )
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 0
+    assert run.changes() == [*expected_changes('1', 'normal'), osk('false')]
+
+
+def test_restore_turns_the_on_screen_keyboard_off_last(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    run = interleaved(fake_run(), fake_subprocess)
+    run.failures[enable('11', '0')] = toggle.ToggleError('touchpad went away')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 1
+    assert run.changes()[-5:] == [*RESTORE, osk('false')]
+
+
+def test_restore_turns_the_on_screen_keyboard_off_when_other_steps_fail(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    run = fake_run()
+    for step in RESTORE:
+        run.failures[step] = toggle.ToggleError('failed')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    toggle.restore_laptop_mode('12', '11', ['8'])
+
+    assert fake_subprocess.gsettings == [osk('false')]
+
+
+def test_failed_rotation_leaves_the_on_screen_keyboard_off(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    run = interleaved(fake_run(), fake_subprocess)
+    run.failures[rotate('left')] = toggle.ToggleError('xrandr -o left failed')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 1
+    assert fake_subprocess.gsettings[-1] == osk('false')
+
+
+def test_missing_gsettings_changes_nothing_else(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_subprocess: FakeSubprocess,
+    notifications: list[list[str]],
+) -> None:
+    fake_subprocess.gsettings_error = FileNotFoundError(2, 'No such file')
+    run = fake_run()
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 0
+    assert run.changes() == expected_changes('0', 'left')
+    assert notifications == []
+
+
+def test_failing_gsettings_changes_nothing_else(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_subprocess: FakeSubprocess,
+    notifications: list[list[str]],
+) -> None:
+    fake_subprocess.gsettings_returncode = 1
+    run = fake_run()
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 0
+    assert run.changes() == expected_changes('0', 'left')
+    assert fake_subprocess.gsettings == [osk('true')]
+    assert notifications == []

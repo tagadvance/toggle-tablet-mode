@@ -46,6 +46,23 @@ def notify_error(message: str) -> None:
         pass
 
 
+def set_screen_keyboard(enabled: bool) -> None:
+    # GNOME only, so a missing or failing gsettings must never fail the toggle
+    try:
+        subprocess.run(
+            [
+                'gsettings',
+                'set',
+                'org.gnome.desktop.a11y.applications',
+                'screen-keyboard-enabled',
+                'true' if enabled else 'false',
+            ],
+            capture_output=True,
+        )
+    except OSError:
+        pass
+
+
 def toggle(orientation: str | None) -> None:
     # look everything up before the first change so a missing device changes nothing
     keyboard = get_keyboard()
@@ -66,7 +83,10 @@ def toggle(orientation: str | None) -> None:
         if enabled:
             set_input_enabled([keyboard, touchpad], True)
             set_display_orientation(display, touchscreens)
+            set_screen_keyboard(False)
         else:
+            # on before the keyboard goes away so there is always a way to type
+            set_screen_keyboard(True)
             set_display_orientation(display, touchscreens)
             set_input_enabled([keyboard, touchpad], False)
     except Exception:
@@ -90,6 +110,7 @@ def restore_laptop_mode(keyboard: str, touchpad: str, touchscreens: list[str]) -
             run(*step)
         except Exception as e:
             print(f'toggle-tablet-mode: restore failed: {e}', file=sys.stderr)
+    set_screen_keyboard(False)
 
 
 def set_input_enabled(devices: list[str], enabled: bool) -> None:
