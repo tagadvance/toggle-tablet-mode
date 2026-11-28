@@ -92,3 +92,23 @@ def test_reads_device_enabled(
 
     assert not toggle.is_enabled('12')
     assert toggle.is_enabled('11')
+
+
+def test_missing_device_raises_a_clear_error(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(toggle, 'run', FakeRun({('xinput', '--list'): ''}))
+
+    with pytest.raises(toggle.ToggleError, match='AT Translated Set 2 keyboard'):
+        toggle.get_keyboard()
+    with pytest.raises(toggle.ToggleError, match='Touchpad'):
+        toggle.get_touchpad()
+
+
+def test_missing_enabled_property_raises_a_clear_error(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(toggle, 'run', FakeRun({}))
+
+    with pytest.raises(toggle.ToggleError, match='Device Enabled'):
+        toggle.is_enabled('12')

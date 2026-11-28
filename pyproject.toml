@@ -24,5 +24,3 @@ testpaths = ["tests"]
 python_version = "3.11"
 strict = true
 files = ["toggle-tablet-mode.py", "install-desktop.py", "tests"]
-# Narrowing re.Match results needs a logic change; first ratchet to re-enable.
-disable_error_code = ["union-attr"]

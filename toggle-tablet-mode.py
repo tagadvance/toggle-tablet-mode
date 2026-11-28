@@ -5,6 +5,10 @@ import subprocess
 from sys import argv
 
 
+class ToggleError(Exception):
+    pass
+
+
 def main() -> None:
     orientation = None if (len(argv) < 2) else argv[1]
 
@@ -44,6 +48,8 @@ def find_device_id(device: str, flags: int = 0) -> str:
     m = re.search(
         rf'{re.escape(device)}[^\n]*\bid=(\d+)', run('xinput', '--list'), flags
     )
+    if m is None:
+        raise ToggleError(f'no input device named like {device!r} in xinput --list')
     return m.group(1)
 
 
@@ -57,6 +63,8 @@ def is_enabled(device: str) -> int:
     m = re.search(
         r'Device Enabled \(\d+\):\s*(\d+)', run('xinput', 'list-props', device)
     )
+    if m is None:
+        raise ToggleError(f'no "Device Enabled" property on input device {device}')
     return int(m.group(1))
 
 
