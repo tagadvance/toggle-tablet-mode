@@ -101,9 +101,28 @@ def test_run_passes_an_argument_list_without_a_shell(
     ]
 
 
-def test_run_raises_on_a_failed_command(toggle: ModuleType) -> None:
-    with pytest.raises(subprocess.CalledProcessError):
-        toggle.run('false')
+def test_run_raises_a_clear_error_on_a_failed_command(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise subprocess.CalledProcessError(1, args[0], '', "Can't open display\n")
+
+    monkeypatch.setattr(toggle.subprocess, 'run', fail)
+
+    with pytest.raises(toggle.ToggleError, match="^xrandr -o left failed: Can't open"):
+        toggle.run('xrandr', '-o', 'left')
+
+
+def test_run_raises_a_clear_error_on_a_missing_command(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError(2, 'No such file or directory')
+
+    monkeypatch.setattr(toggle.subprocess, 'run', fail)
+
+    with pytest.raises(toggle.ToggleError, match='^xinput: No such file'):
+        toggle.run('xinput', '--list')
 
 
 def test_finds_device_ids(toggle: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -121,7 +140,6 @@ def test_reads_device_enabled(
 
     assert toggle.is_enabled('12') is False
     assert toggle.is_enabled('11') is True
-    assert toggle.is_input_enabled() is False
 
 
 def test_missing_device_raises_a_clear_error(
@@ -279,11 +297,10 @@ def test_failed_rotation_does_not_disable_input(
     toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = fake_run()
-    run.failures.add(rotate('left'))
+    run.failures[rotate('left')] = toggle.ToggleError('xrandr -o left failed')
     monkeypatch.setattr(toggle, 'run', run)
 
-    with pytest.raises(subprocess.CalledProcessError):
-        toggle.main(['left'])
+    assert toggle.main(['left']) == 1
     assert enable('12', '0') not in run.calls
     assert enable('11', '0') not in run.calls
 
@@ -303,7 +320,7 @@ def test_rotation_maps_the_touchscreen(
     run = fake_run()
     monkeypatch.setattr(toggle, 'run', run)
 
-    toggle.set_display_orientation(orientation)
+    toggle.set_display_orientation(orientation, ['8'])
 
     assert run.changes() == [rotate(orientation), touch(orientation)]
 
@@ -315,6 +332,74 @@ def test_rotation_without_a_touchscreen(
     run.responses[('xinput', 'list', '--long')] = ''
     monkeypatch.setattr(toggle, 'run', run)
 
-    toggle.set_display_orientation('left')
+    assert toggle.main(['left']) == 0
 
-    assert run.changes() == [rotate('left')]
+    assert run.changes() == [rotate('left'), enable('12', '0'), enable('11', '0')]
+
+
+RESTORE = [enable('12', '1'), enable('11', '1'), rotate('normal'), touch('normal')]
+
+
+def test_failure_after_disabling_input_restores_laptop_mode(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run = fake_run()
+    run.failures[enable('11', '0')] = toggle.ToggleError('touchpad went away')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 1
+    assert run.changes() == [
+        rotate('left'),
+        touch('left'),
+        enable('12', '0'),
+        enable('11', '0'),
+        *RESTORE,
+    ]
+    assert 'toggle-tablet-mode: touchpad went away' in capsys.readouterr().err
+
+
+def test_restore_attempts_every_step_when_some_fail(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run = fake_run()
+    run.failures[touch('left')] = toggle.ToggleError('touch failed')
+    run.failures[enable('12', '1')] = toggle.ToggleError('keyboard failed')
+    run.failures[rotate('normal')] = toggle.ToggleError('xrandr failed')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 1
+    assert run.changes() == [rotate('left'), touch('left'), *RESTORE]
+    err = capsys.readouterr().err
+    assert 'restore failed: keyboard failed' in err
+    assert 'restore failed: xrandr failed' in err
+    assert 'toggle-tablet-mode: touch failed' in err
+
+
+def test_unexpected_error_restores_laptop_mode_and_propagates(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = fake_run()
+    run.failures[enable('12', '0')] = RuntimeError('boom')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    with pytest.raises(RuntimeError):
+        toggle.main(['inverted'])
+    assert run.changes()[-4:] == RESTORE
+
+
+def test_missing_device_changes_nothing(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run = fake_run()
+    run.responses[('xinput', '--list')] = XINPUT_LIST.replace('Touchpad', 'Mouse')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 1
+    assert run.changes() == []
+    assert "no input device named like 'Touchpad'" in capsys.readouterr().err

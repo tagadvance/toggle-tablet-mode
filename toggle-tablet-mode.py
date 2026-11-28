@@ -23,12 +23,24 @@ def main(args: list[str]) -> int:
             f'usage: toggle-tablet-mode.py [{"|".join(ORIENTATIONS)}]', file=sys.stderr
         )
         return 2
-    orientation = args[0] if args else None
+    try:
+        toggle(args[0] if args else None)
+    except ToggleError as e:
+        print(f'toggle-tablet-mode: {e}', file=sys.stderr)
+        return 1
+    return 0
+
+
+def toggle(orientation: str | None) -> None:
+    # look everything up before the first change so a missing device changes nothing
+    keyboard = get_keyboard()
+    touchpad = get_touchpad()
+    touchscreens = get_touchscreens()
 
     if orientation is None:
-        enabled = not is_input_enabled()
+        enabled = not is_enabled(keyboard)
         display = 'normal'
-    elif get_orientation() == orientation and not is_input_enabled():
+    elif get_orientation() == orientation and not is_enabled(keyboard):
         # tapping the same orientation again restores laptop mode
         enabled = True
         display = 'normal'
@@ -37,24 +49,40 @@ def main(args: list[str]) -> int:
         enabled = False
         display = orientation
 
-    # rotate first so a failed rotation never leaves input disabled
-    if enabled:
-        set_input_enabled(True)
-        set_display_orientation(display)
-    else:
-        set_display_orientation(display)
-        set_input_enabled(False)
-    return 0
+    try:
+        # rotate first so a failed rotation never leaves input disabled
+        if enabled:
+            set_input_enabled([keyboard, touchpad], True)
+            set_display_orientation(display, touchscreens)
+        else:
+            set_display_orientation(display, touchscreens)
+            set_input_enabled([keyboard, touchpad], False)
+    except Exception:
+        restore_laptop_mode(keyboard, touchpad, touchscreens)
+        raise
 
 
-def is_input_enabled() -> bool:
-    keyboard_id = get_keyboard()
-    return is_enabled(keyboard_id)
+def restore_laptop_mode(keyboard: str, touchpad: str, touchscreens: list[str]) -> None:
+    matrix = TOUCH_MATRICES['normal'].split()
+    steps = [
+        ('xinput', 'set-prop', keyboard, 'Device Enabled', '1'),
+        ('xinput', 'set-prop', touchpad, 'Device Enabled', '1'),
+        ('xrandr', '-o', 'normal'),
+        *(
+            ('xinput', 'set-prop', device, 'Coordinate Transformation Matrix', *matrix)
+            for device in touchscreens
+        ),
+    ]
+    for step in steps:
+        try:
+            run(*step)
+        except Exception as e:
+            print(f'toggle-tablet-mode: restore failed: {e}', file=sys.stderr)
 
 
-def set_input_enabled(enabled: bool) -> None:
+def set_input_enabled(devices: list[str], enabled: bool) -> None:
     state = '1' if enabled else '0'
-    for device in (get_keyboard(), get_touchpad()):
+    for device in devices:
         run('xinput', 'set-prop', device, 'Device Enabled', state)
 
 
@@ -106,15 +134,22 @@ def get_touchscreens() -> list[str]:
     return ids
 
 
-def set_display_orientation(orientation: str) -> None:
+def set_display_orientation(orientation: str, touchscreens: list[str]) -> None:
     run('xrandr', '-o', orientation)
     matrix = TOUCH_MATRICES[orientation].split()
-    for device in get_touchscreens():
+    for device in touchscreens:
         run('xinput', 'set-prop', device, 'Coordinate Transformation Matrix', *matrix)
 
 
 def run(*args: str) -> str:
-    return subprocess.run(list(args), capture_output=True, text=True, check=True).stdout
+    try:
+        return subprocess.run(
+            list(args), capture_output=True, text=True, check=True
+        ).stdout
+    except subprocess.CalledProcessError as e:
+        raise ToggleError(f'{" ".join(args)} failed: {e.stderr.strip()}') from e
+    except OSError as e:
+        raise ToggleError(f'{args[0]}: {e.strerror}') from e
 
 
 if __name__ == '__main__':
