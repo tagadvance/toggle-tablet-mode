@@ -17,9 +17,12 @@ select = ["E", "F", "W", "I", "B", "UP"]
 # UP031 would rewrite the %-formatted shell commands; E501 is left to the formatter.
 ignore = ["UP031", "E501"]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.mypy]
 python_version = "3.11"
 strict = true
-files = ["toggle-tablet-mode.py", "install-desktop.py"]
+files = ["toggle-tablet-mode.py", "install-desktop.py", "tests"]
 # Narrowing re.Match results needs a logic change; first ratchet to re-enable.
 disable_error_code = ["union-attr"]
