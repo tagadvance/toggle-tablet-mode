@@ -15,6 +15,34 @@ XINPUT_LIST = (
     '    ↳ AT Translated Set 2 keyboard            \tid=12\t[slave  keyboard (3)]\n'
 )
 
+XINPUT_LIST_LONG = (
+    '⎡ Virtual core pointer                    \tid=2\t[master pointer  (3)]\n'
+    '\tReporting 2 classes:\n'
+    '\t\tClass originated from: 8. Type: XITouchClass\n'
+    '\t\tTouch mode: direct\n'
+    '\t\tMax number of touches: 10\n'
+    '⎜   ↳ ELAN2514:00 04F3:29CE                   \tid=8\t[slave  pointer  (2)]\n'
+    '\tReporting 2 classes:\n'
+    '\t\tClass originated from: 8. Type: XIButtonClass\n'
+    '\t\tButtons supported: 1\n'
+    '\t\tClass originated from: 8. Type: XITouchClass\n'
+    '\t\tTouch mode: direct\n'
+    '\t\tMax number of touches: 10\n'
+    '⎜   ↳ ELAN2514:00 04F3:29CE Stylus stylus     \tid=9\t[slave  pointer  (2)]\n'
+    '\tReporting 1 classes:\n'
+    '\t\tClass originated from: 9. Type: XIButtonClass\n'
+    '⎜   ↳ SYNA3290:01 06CB:CD4F Touchpad          \tid=11\t[slave  pointer  (2)]\n'
+    '\tReporting 1 classes:\n'
+    '\t\tClass originated from: 11. Type: XITouchClass\n'
+    '\t\tTouch mode: dependent\n'
+    '⎣ Virtual core keyboard                   \tid=3\t[master keyboard (2)]\n'
+    '\tReporting 1 classes:\n'
+    '\t\tClass originated from: 3. Type: XIKeyClass\n'
+    '    ↳ AT Translated Set 2 keyboard            \tid=12\t[slave  keyboard (3)]\n'
+    '\tReporting 1 classes:\n'
+    '\t\tClass originated from: 12. Type: XIKeyClass\n'
+)
+
 
 def list_props(enabled: int) -> str:
     return (
@@ -43,6 +71,7 @@ def fake_run(
     return FakeRun(
         {
             ('xinput', '--list'): XINPUT_LIST,
+            ('xinput', 'list', '--long'): XINPUT_LIST_LONG,
             ('xinput', 'list-props', '12'): list_props(keyboard),
             ('xinput', 'list-props', '11'): list_props(touchpad),
             ('xrandr', '--query', '--verbose'): xrandr(orientation),
@@ -170,12 +199,31 @@ def rotate(orientation: str) -> tuple[str, ...]:
     return ('xrandr', '-o', orientation)
 
 
+MATRICES = {
+    'normal': ('1', '0', '0', '0', '1', '0', '0', '0', '1'),
+    'left': ('0', '-1', '1', '1', '0', '0', '0', '0', '1'),
+    'right': ('0', '1', '0', '-1', '0', '1', '0', '0', '1'),
+    'inverted': ('-1', '0', '1', '0', '-1', '1', '0', '0', '1'),
+}
+
+
+def touch(orientation: str) -> tuple[str, ...]:
+    return (
+        'xinput',
+        'set-prop',
+        '8',
+        'Coordinate Transformation Matrix',
+        *MATRICES[orientation],
+    )
+
+
 def expected_changes(state: str, display: str) -> list[tuple[str, ...]]:
     """Input is enabled before rotating and disabled only after rotating."""
     input_changes = [enable('12', state), enable('11', state)]
+    display_changes = [rotate(display), touch(display)]
     if state == '1':
-        return [*input_changes, rotate(display)]
-    return [rotate(display), *input_changes]
+        return [*input_changes, *display_changes]
+    return [*display_changes, *input_changes]
 
 
 @pytest.mark.parametrize(
@@ -238,3 +286,35 @@ def test_failed_rotation_does_not_disable_input(
         toggle.main(['left'])
     assert enable('12', '0') not in run.calls
     assert enable('11', '0') not in run.calls
+
+
+def test_finds_only_direct_touch_slave_devices(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(toggle, 'run', fake_run())
+
+    assert toggle.get_touchscreens() == ['8']
+
+
+@pytest.mark.parametrize('orientation', ['normal', 'left', 'right', 'inverted'])
+def test_rotation_maps_the_touchscreen(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch, orientation: str
+) -> None:
+    run = fake_run()
+    monkeypatch.setattr(toggle, 'run', run)
+
+    toggle.set_display_orientation(orientation)
+
+    assert run.changes() == [rotate(orientation), touch(orientation)]
+
+
+def test_rotation_without_a_touchscreen(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = fake_run()
+    run.responses[('xinput', 'list', '--long')] = ''
+    monkeypatch.setattr(toggle, 'run', run)
+
+    toggle.set_display_orientation('left')
+
+    assert run.changes() == [rotate('left')]

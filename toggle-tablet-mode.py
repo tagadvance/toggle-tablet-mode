@@ -5,6 +5,12 @@ import subprocess
 import sys
 
 ORIENTATIONS = ('left', 'right', 'inverted')
+TOUCH_MATRICES = {
+    'normal': '1 0 0 0 1 0 0 0 1',
+    'left': '0 -1 1 1 0 0 0 0 1',
+    'right': '0 1 0 -1 0 1 0 0 1',
+    'inverted': '-1 0 1 0 -1 1 0 0 1',
+}
 
 
 class ToggleError(Exception):
@@ -89,8 +95,22 @@ def get_orientation() -> str:
     return m.group(1)
 
 
+def get_touchscreens() -> list[str]:
+    # a touchpad reports "Touch mode: dependent"; master devices mirror slave classes
+    ids = []
+    for block in re.split(r'\n(?!\t)', run('xinput', 'list', '--long')):
+        header = block.partition('\n')[0]
+        m = re.search(r'\bid=(\d+)\s+\[slave\b', header)
+        if m and 'Type: XITouchClass' in block and 'Touch mode: direct' in block:
+            ids.append(m.group(1))
+    return ids
+
+
 def set_display_orientation(orientation: str) -> None:
     run('xrandr', '-o', orientation)
+    matrix = TOUCH_MATRICES[orientation].split()
+    for device in get_touchscreens():
+        run('xinput', 'set-prop', device, 'Coordinate Transformation Matrix', *matrix)
 
 
 def run(*args: str) -> str:
