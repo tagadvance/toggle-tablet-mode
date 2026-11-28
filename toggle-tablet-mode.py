@@ -24,7 +24,7 @@ def main() -> None:
         toggle_display_orientation(orientation)
 
 
-def is_input_enabled() -> int:
+def is_input_enabled() -> bool:
     keyboard_id = get_keyboard()
     return is_enabled(keyboard_id)
 
@@ -54,18 +54,17 @@ def find_device_id(device: str, flags: int = 0) -> str:
 
 
 def toggle_device(device: str) -> None:
-    state = is_enabled(device)
-    new_state = state ^ 1
+    new_state = 0 if is_enabled(device) else 1
     run('xinput', 'set-prop', device, 'Device Enabled', str(new_state))
 
 
-def is_enabled(device: str) -> int:
+def is_enabled(device: str) -> bool:
     m = re.search(
         r'Device Enabled \(\d+\):\s*(\d+)', run('xinput', 'list-props', device)
     )
     if m is None:
         raise ToggleError(f'no "Device Enabled" property on input device {device}')
-    return int(m.group(1))
+    return m.group(1) != '0'
 
 
 def is_in_orientation(orientation: str) -> bool:

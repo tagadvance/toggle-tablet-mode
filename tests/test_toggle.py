@@ -90,8 +90,9 @@ def test_reads_device_enabled(
 ) -> None:
     monkeypatch.setattr(toggle, 'run', fake_run(keyboard=0, touchpad=1))
 
-    assert not toggle.is_enabled('12')
-    assert toggle.is_enabled('11')
+    assert toggle.is_enabled('12') is False
+    assert toggle.is_enabled('11') is True
+    assert toggle.is_input_enabled() is False
 
 
 def test_missing_device_raises_a_clear_error(
