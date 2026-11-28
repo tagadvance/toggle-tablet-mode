@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
-import os
 import re
+import subprocess
 from sys import argv
 
 
@@ -33,28 +33,31 @@ def toggle_input() -> None:
 
 
 def get_keyboard(device: str = 'AT Translated Set 2 keyboard') -> str:
-    meta = run('xinput --list | grep "%s"' % device)
-    m = re.search(r'id=(\d+)', meta)
-    return m.group(1)
+    return find_device_id(device)
 
 
 def get_touchpad(device: str = 'Touchpad') -> str:
-    meta = run('xinput --list | grep -i "%s"' % device)
-    m = re.search(r'id=(\d+)', meta)
+    return find_device_id(device, re.IGNORECASE)
+
+
+def find_device_id(device: str, flags: int = 0) -> str:
+    m = re.search(
+        rf'{re.escape(device)}[^\n]*\bid=(\d+)', run('xinput', '--list'), flags
+    )
     return m.group(1)
 
 
 def toggle_device(device: str) -> None:
     state = is_enabled(device)
     new_state = state ^ 1
-    run('xinput set-prop "%s" "Device Enabled" "%d"' % (device, new_state))
+    run('xinput', 'set-prop', device, 'Device Enabled', str(new_state))
 
 
 def is_enabled(device: str) -> int:
-    meta = run('xinput list-props "%s" | grep "Device Enabled"' % device)
-    m = re.search(r':\s*(\d+)', meta)
-    value = m.group(1)
-    return int(value)
+    m = re.search(
+        r'Device Enabled \(\d+\):\s*(\d+)', run('xinput', 'list-props', device)
+    )
+    return int(m.group(1))
 
 
 def is_in_orientation(orientation: str) -> bool:
@@ -67,19 +70,24 @@ def toggle_display_orientation(orientation: str) -> None:
 
 
 def get_orientation() -> str:
-    return run('xrandr --query --verbose | grep "eDP" | cut -d " " -f 6').strip()
+    line = next(
+        line
+        for line in run('xrandr', '--query', '--verbose').splitlines()
+        if 'eDP' in line
+    )
+    return line.split(' ')[5]
 
 
 def set_display_orientation(orientation: str) -> None:
-    run('xrandr -o %s' % orientation)
+    run('xrandr', '-o', orientation)
 
 
 def reset_display_orientation() -> None:
     set_display_orientation('normal')
 
 
-def run(command: str) -> str:
-    return os.popen(command).read()
+def run(*args: str) -> str:
+    return subprocess.run(list(args), capture_output=True, text=True, check=True).stdout
 
 
 if __name__ == '__main__':

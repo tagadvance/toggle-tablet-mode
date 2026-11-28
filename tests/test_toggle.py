@@ -1,0 +1,94 @@
+import subprocess
+from types import ModuleType
+from typing import Any
+
+import pytest
+from conftest import FakeRun
+
+XINPUT_LIST = (
+    '⎡ Virtual core pointer                    \tid=2\t[master pointer  (3)]\n'
+    '⎜   ↳ Virtual core XTEST pointer              \tid=4\t[slave  pointer  (2)]\n'
+    '⎜   ↳ ELAN2514:00 04F3:29CE                   \tid=8\t[slave  pointer  (2)]\n'
+    '⎜   ↳ SYNA3290:01 06CB:CD4F Touchpad          \tid=11\t[slave  pointer  (2)]\n'
+    '⎣ Virtual core keyboard                   \tid=3\t[master keyboard (2)]\n'
+    '    ↳ Virtual core XTEST keyboard             \tid=5\t[slave  keyboard (3)]\n'
+    '    ↳ AT Translated Set 2 keyboard            \tid=12\t[slave  keyboard (3)]\n'
+)
+
+
+def list_props(enabled: int) -> str:
+    return (
+        "Device 'Some Device':\n"
+        f'\tDevice Enabled (174):\t{enabled}\n'
+        '\tCoordinate Transformation Matrix (176):\t1.000000, 0.000000, 0.000000, '
+        '0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000\n'
+    )
+
+
+def xrandr(orientation: str, primary: bool = True) -> str:
+    geometry = '1080x1920+0+0' if orientation in ('left', 'right') else '1920x1080+0+0'
+    return (
+        'Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384\n'
+        f'eDP connected {"primary " if primary else ""}{geometry} (0x56) {orientation} '
+        '(normal left inverted right x axis y axis) 344mm x 194mm\n'
+        '\tIdentifier: 0x52\n'
+        '  1920x1080 (0x56) 138.700MHz +HSync -VSync *current +preferred\n'
+        'HDMI-1 disconnected (normal left inverted right x axis y axis)\n'
+    )
+
+
+def fake_run(
+    keyboard: int = 1, touchpad: int = 1, orientation: str = 'normal'
+) -> FakeRun:
+    return FakeRun(
+        {
+            ('xinput', '--list'): XINPUT_LIST,
+            ('xinput', 'list-props', '12'): list_props(keyboard),
+            ('xinput', 'list-props', '11'): list_props(touchpad),
+            ('xrandr', '--query', '--verbose'): xrandr(orientation),
+        }
+    )
+
+
+def test_run_passes_an_argument_list_without_a_shell(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[Any, ...]] = []
+
+    def fake_subprocess_run(
+        *args: Any, **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        calls.append((args, kwargs))
+        return subprocess.CompletedProcess(args[0], 0, stdout='out', stderr='')
+
+    monkeypatch.setattr(toggle.subprocess, 'run', fake_subprocess_run)
+
+    assert toggle.run('xrandr', '-o', 'left; touch pwned') == 'out'
+    assert calls == [
+        (
+            (['xrandr', '-o', 'left; touch pwned'],),
+            {'capture_output': True, 'text': True, 'check': True},
+        )
+    ]
+
+
+def test_run_raises_on_a_failed_command(toggle: ModuleType) -> None:
+    with pytest.raises(subprocess.CalledProcessError):
+        toggle.run('false')
+
+
+def test_finds_device_ids(toggle: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(toggle, 'run', fake_run())
+
+    assert toggle.get_keyboard() == '12'
+    assert toggle.get_touchpad() == '11'
+    assert toggle.get_touchpad('touchpad') == '11'
+
+
+def test_reads_device_enabled(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(toggle, 'run', fake_run(keyboard=0, touchpad=1))
+
+    assert not toggle.is_enabled('12')
+    assert toggle.is_enabled('11')
