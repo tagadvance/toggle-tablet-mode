@@ -19,16 +19,31 @@ class ToggleError(Exception):
 
 def main(args: list[str]) -> int:
     if len(args) > 1 or (args and args[0] not in ORIENTATIONS):
-        print(
-            f'usage: toggle-tablet-mode.py [{"|".join(ORIENTATIONS)}]', file=sys.stderr
-        )
+        usage = f'usage: toggle-tablet-mode.py [{"|".join(ORIENTATIONS)}]'
+        print(usage, file=sys.stderr)
+        notify_error(usage)
         return 2
     try:
         toggle(args[0] if args else None)
     except ToggleError as e:
         print(f'toggle-tablet-mode: {e}', file=sys.stderr)
+        notify_error(str(e))
         return 1
+    except Exception as e:
+        notify_error(f'{type(e).__name__}: {e}')
+        raise
     return 0
+
+
+def notify_error(message: str) -> None:
+    # launchers have no terminal; a missing or failing notify-send must not mask the error
+    try:
+        subprocess.run(
+            ['notify-send', '--icon=dialog-error', 'Toggle Tablet Mode', message],
+            capture_output=True,
+        )
+    except OSError:
+        pass
 
 
 def toggle(orientation: str | None) -> None:

@@ -405,3 +405,77 @@ def test_missing_device_changes_nothing(
     assert toggle.main(['left']) == 1
     assert run.changes() == []
     assert "no input device named like 'Touchpad'" in capsys.readouterr().err
+
+
+def notification(message: str) -> list[str]:
+    return ['notify-send', '--icon=dialog-error', 'Toggle Tablet Mode', message]
+
+
+def test_success_sends_no_notification(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch, notifications: list[list[str]]
+) -> None:
+    monkeypatch.setattr(toggle, 'run', fake_run())
+
+    assert toggle.main(['left']) == 0
+    assert notifications == []
+
+
+def test_failure_sends_one_notification(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch, notifications: list[list[str]]
+) -> None:
+    run = fake_run()
+    run.failures[rotate('left')] = toggle.ToggleError('xrandr -o left failed')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 1
+    assert notifications == [notification('xrandr -o left failed')]
+
+
+def test_usage_error_sends_one_notification(
+    toggle: ModuleType, notifications: list[list[str]]
+) -> None:
+    assert toggle.main(['sideways']) == 2
+    assert notifications == [
+        notification('usage: toggle-tablet-mode.py [left|right|inverted]')
+    ]
+
+
+def test_unexpected_error_notifies_and_propagates(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch, notifications: list[list[str]]
+) -> None:
+    run = fake_run()
+    run.failures[enable('12', '0')] = RuntimeError('boom')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    with pytest.raises(RuntimeError, match='boom'):
+        toggle.main(['inverted'])
+    assert notifications == [notification('RuntimeError: boom')]
+
+
+def test_missing_notify_send_keeps_the_exit_code(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def missing(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError(2, 'No such file or directory')
+
+    run = fake_run()
+    run.failures[rotate('left')] = toggle.ToggleError('xrandr -o left failed')
+    monkeypatch.setattr(toggle, 'run', run)
+    monkeypatch.setattr(toggle.subprocess, 'run', missing)
+
+    assert toggle.main(['left']) == 1
+    assert toggle.main(['sideways']) == 2
+
+
+def test_failing_notify_send_keeps_the_exit_code(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def failing(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 1, stdout='', stderr='no daemon')
+
+    run = fake_run()
+    run.failures[rotate('left')] = toggle.ToggleError('xrandr -o left failed')
+    monkeypatch.setattr(toggle, 'run', run)
+    monkeypatch.setattr(toggle.subprocess, 'run', failing)
+
+    assert toggle.main(['left']) == 1

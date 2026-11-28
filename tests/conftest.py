@@ -1,6 +1,8 @@
 import importlib.util
+import subprocess
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -42,3 +44,19 @@ class FakeRun:
             for c in self.calls
             if c[:2] == ('xinput', 'set-prop') or c[:2] == ('xrandr', '-o')
         ]
+
+
+@pytest.fixture(autouse=True)
+def notifications(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Records notify-send calls so no test ever pops a real notification."""
+    sent: list[list[str]] = []
+
+    def fake_subprocess_run(
+        args: list[str], **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        assert args[0] == 'notify-send'
+        sent.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout='', stderr='')
+
+    monkeypatch.setattr(subprocess, 'run', fake_subprocess_run)
+    return sent
