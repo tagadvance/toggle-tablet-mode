@@ -160,3 +160,64 @@ def test_invalid_argument_changes_nothing(
     assert (
         'usage: toggle-tablet-mode.py [left|right|inverted]' in capsys.readouterr().err
     )
+
+
+def enable(device: str, state: str) -> tuple[str, ...]:
+    return ('xinput', 'set-prop', device, 'Device Enabled', state)
+
+
+def rotate(orientation: str) -> tuple[str, ...]:
+    return ('xrandr', '-o', orientation)
+
+
+@pytest.mark.parametrize(
+    ('keyboard', 'touchpad', 'state'), [(1, 0, '0'), (0, 1, '1'), (1, 1, '0')]
+)
+def test_no_argument_sets_both_devices_opposite_the_keyboard(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    keyboard: int,
+    touchpad: int,
+    state: str,
+) -> None:
+    run = fake_run(keyboard=keyboard, touchpad=touchpad, orientation='left')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main([]) == 0
+    assert sorted(run.changes()) == sorted(
+        [enable('12', state), enable('11', state), rotate('normal')]
+    )
+
+
+@pytest.mark.parametrize(
+    ('keyboard', 'touchpad', 'current', 'requested', 'state', 'display'),
+    [
+        # laptop mode -> tablet mode
+        (1, 1, 'normal', 'left', '0', 'left'),
+        # same orientation while disabled -> laptop mode
+        (0, 0, 'left', 'left', '1', 'normal'),
+        (0, 1, 'left', 'left', '1', 'normal'),
+        # another orientation while disabled stays disabled
+        (0, 0, 'inverted', 'right', '0', 'right'),
+        # same orientation while enabled -> disable, stay rotated
+        (1, 1, 'right', 'right', '0', 'right'),
+        (1, 0, 'normal', 'inverted', '0', 'inverted'),
+    ],
+)
+def test_orientation_sets_both_devices_to_one_state(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    keyboard: int,
+    touchpad: int,
+    current: str,
+    requested: str,
+    state: str,
+    display: str,
+) -> None:
+    run = fake_run(keyboard=keyboard, touchpad=touchpad, orientation=current)
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main([requested]) == 0
+    assert sorted(run.changes()) == sorted(
+        [enable('12', state), enable('11', state), rotate(display)]
+    )

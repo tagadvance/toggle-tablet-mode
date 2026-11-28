@@ -19,16 +19,20 @@ def main(args: list[str]) -> int:
         return 2
     orientation = args[0] if args else None
 
-    # toggling from inverted to right should not re-enable the input devices
     if orientation is None:
-        # default behavior
-        toggle_input()
-        reset_display_orientation()
+        enabled = not is_input_enabled()
+        display = 'normal'
+    elif get_orientation() == orientation and not is_input_enabled():
+        # tapping the same orientation again restores laptop mode
+        enabled = True
+        display = 'normal'
     else:
-        # we are already in this orientation: reset OR the keyboard is enabled and needs to be disabled
-        if is_in_orientation(orientation) or is_input_enabled():
-            toggle_input()
-        toggle_display_orientation(orientation)
+        # toggling from inverted to right should not re-enable the input devices
+        enabled = False
+        display = orientation
+
+    set_input_enabled(enabled)
+    set_display_orientation(display)
     return 0
 
 
@@ -37,11 +41,10 @@ def is_input_enabled() -> bool:
     return is_enabled(keyboard_id)
 
 
-def toggle_input() -> None:
-    keyboard_id = get_keyboard()
-    touchpad_id = get_touchpad()
-    toggle_device(keyboard_id)
-    toggle_device(touchpad_id)
+def set_input_enabled(enabled: bool) -> None:
+    state = '1' if enabled else '0'
+    for device in (get_keyboard(), get_touchpad()):
+        run('xinput', 'set-prop', device, 'Device Enabled', state)
 
 
 def get_keyboard(device: str = 'AT Translated Set 2 keyboard') -> str:
@@ -61,11 +64,6 @@ def find_device_id(device: str, flags: int = 0) -> str:
     return m.group(1)
 
 
-def toggle_device(device: str) -> None:
-    new_state = 0 if is_enabled(device) else 1
-    run('xinput', 'set-prop', device, 'Device Enabled', str(new_state))
-
-
 def is_enabled(device: str) -> bool:
     m = re.search(
         r'Device Enabled \(\d+\):\s*(\d+)', run('xinput', 'list-props', device)
@@ -73,15 +71,6 @@ def is_enabled(device: str) -> bool:
     if m is None:
         raise ToggleError(f'no "Device Enabled" property on input device {device}')
     return m.group(1) != '0'
-
-
-def is_in_orientation(orientation: str) -> bool:
-    current_orientation = get_orientation()
-    return current_orientation == orientation
-
-
-def toggle_display_orientation(orientation: str) -> None:
-    set_display_orientation('normal' if is_in_orientation(orientation) else orientation)
 
 
 def get_orientation() -> str:
@@ -97,10 +86,6 @@ def get_orientation() -> str:
 
 def set_display_orientation(orientation: str) -> None:
     run('xrandr', '-o', orientation)
-
-
-def reset_display_orientation() -> None:
-    set_display_orientation('normal')
 
 
 def run(*args: str) -> str:
