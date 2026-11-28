@@ -37,12 +37,9 @@ def toggle(orientation: str | None) -> None:
     touchpad = get_touchpad()
     touchscreens = get_touchscreens()
 
-    if orientation is None:
+    if orientation is None or get_orientation() == orientation:
+        # tapping the same orientation again resets the display and flips the input
         enabled = not is_enabled(keyboard)
-        display = 'normal'
-    elif get_orientation() == orientation and not is_enabled(keyboard):
-        # tapping the same orientation again restores laptop mode
-        enabled = True
         display = 'normal'
     else:
         # toggling from inverted to right should not re-enable the input devices

@@ -271,8 +271,10 @@ def test_no_argument_sets_both_devices_opposite_the_keyboard(
         (0, 1, 'left', 'left', '1', 'normal'),
         # another orientation while disabled stays disabled
         (0, 0, 'inverted', 'right', '0', 'right'),
-        # same orientation while enabled -> disable, stay rotated
-        (1, 1, 'right', 'right', '0', 'right'),
+        # same orientation while enabled -> disable input, reset the display
+        (1, 1, 'right', 'right', '0', 'normal'),
+        (1, 0, 'left', 'left', '0', 'normal'),
+        # another orientation while enabled -> disable input, rotate
         (1, 0, 'normal', 'inverted', '0', 'inverted'),
     ],
 )
