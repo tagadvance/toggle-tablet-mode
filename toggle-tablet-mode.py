@@ -20,7 +20,7 @@ def main() -> None:
         toggle_display_orientation(orientation)
 
 
-def is_input_enabled() -> bool:
+def is_input_enabled() -> int:
     keyboard_id = get_keyboard()
     return is_enabled(keyboard_id)
 
@@ -32,15 +32,15 @@ def toggle_input() -> None:
     toggle_device(touchpad_id)
 
 
-def get_keyboard(device: str = 'AT Translated Set 2 keyboard'):
+def get_keyboard(device: str = 'AT Translated Set 2 keyboard') -> str:
     meta = run('xinput --list | grep "%s"' % device)
-    m = re.search('id=(\d+)', meta)
+    m = re.search(r'id=(\d+)', meta)
     return m.group(1)
 
 
-def get_touchpad(device: str = 'Touchpad'):
+def get_touchpad(device: str = 'Touchpad') -> str:
     meta = run('xinput --list | grep -i "%s"' % device)
-    m = re.search('id=(\d+)', meta)
+    m = re.search(r'id=(\d+)', meta)
     return m.group(1)
 
 
@@ -52,7 +52,7 @@ def toggle_device(device: str) -> None:
 
 def is_enabled(device: str) -> int:
     meta = run('xinput list-props "%s" | grep "Device Enabled"' % device)
-    m = re.search(':\s*(\d+)', meta)
+    m = re.search(r':\s*(\d+)', meta)
     value = m.group(1)
     return int(value)
 
@@ -74,7 +74,7 @@ def set_display_orientation(orientation: str) -> None:
     run('xrandr -o %s' % orientation)
 
 
-def reset_display_orientation() -> int:
+def reset_display_orientation() -> None:
     set_display_orientation('normal')
 
 

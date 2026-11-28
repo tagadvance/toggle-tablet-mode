@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
-import os, stat
+import os
+import stat
 
 dir_path = os.path.dirname(os.path.realpath(__file__))
 
