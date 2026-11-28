@@ -141,3 +141,22 @@ def test_unreadable_orientation_raises_a_clear_error(
 
     with pytest.raises(toggle.ToggleError, match='orientation'):
         toggle.get_orientation()
+
+
+@pytest.mark.parametrize(
+    'args', [['sideways'], ['normal'], ['LEFT'], ['left;reboot'], ['left', 'right']]
+)
+def test_invalid_argument_changes_nothing(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+) -> None:
+    run = fake_run()
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(args) == 2
+    assert run.calls == []
+    assert (
+        'usage: toggle-tablet-mode.py [left|right|inverted]' in capsys.readouterr().err
+    )

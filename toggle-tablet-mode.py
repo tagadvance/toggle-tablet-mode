@@ -2,15 +2,22 @@
 
 import re
 import subprocess
-from sys import argv
+import sys
+
+ORIENTATIONS = ('left', 'right', 'inverted')
 
 
 class ToggleError(Exception):
     pass
 
 
-def main() -> None:
-    orientation = None if (len(argv) < 2) else argv[1]
+def main(args: list[str]) -> int:
+    if len(args) > 1 or (args and args[0] not in ORIENTATIONS):
+        print(
+            f'usage: toggle-tablet-mode.py [{"|".join(ORIENTATIONS)}]', file=sys.stderr
+        )
+        return 2
+    orientation = args[0] if args else None
 
     # toggling from inverted to right should not re-enable the input devices
     if orientation is None:
@@ -22,6 +29,7 @@ def main() -> None:
         if is_in_orientation(orientation) or is_input_enabled():
             toggle_input()
         toggle_display_orientation(orientation)
+    return 0
 
 
 def is_input_enabled() -> bool:
@@ -100,4 +108,4 @@ def run(*args: str) -> str:
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main(sys.argv[1:]))
