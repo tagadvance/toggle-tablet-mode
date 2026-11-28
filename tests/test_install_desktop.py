@@ -65,3 +65,11 @@ def test_writes_the_launchers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
             f'Icon={clone}/{icon}\n'
         )
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_creates_the_applications_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    applications = install(tmp_path / 'clone', tmp_path / 'home', monkeypatch)
+
+    assert sorted(p.name for p in applications.iterdir()) == sorted(LAUNCHERS)

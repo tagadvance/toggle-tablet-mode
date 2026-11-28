@@ -13,8 +13,10 @@ LAUNCHERS = [
 
 def main() -> None:
     dir_path = os.path.dirname(os.path.realpath(__file__))
+    applications = os.path.expanduser('~/.local/share/applications')
+    os.makedirs(applications, exist_ok=True)
     for name, argument, title in LAUNCHERS:
-        path = os.path.expanduser(f'~/.local/share/applications/{name}.desktop')
+        path = os.path.join(applications, f'{name}.desktop')
         with open(path, 'w') as w:
             w.write(
                 f"""\
