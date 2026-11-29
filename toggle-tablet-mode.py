@@ -148,7 +148,7 @@ def is_enabled(device: str) -> bool:
 def get_orientation() -> str:
     m = re.search(
         r'^eDP\S*\s+connected\s+(?:primary\s+)?\S+\s+\(0x[0-9a-f]+\)\s+(\w+)',
-        run('xrandr', '--query', '--verbose'),
+        run('xrandr', '--current', '--verbose'),
         re.MULTILINE,
     )
     if m is None:

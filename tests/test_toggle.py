@@ -74,7 +74,7 @@ def fake_run(
             ('xinput', 'list', '--long'): XINPUT_LIST_LONG,
             ('xinput', 'list-props', '12'): list_props(keyboard),
             ('xinput', 'list-props', '11'): list_props(touchpad),
-            ('xrandr', '--query', '--verbose'): xrandr(orientation),
+            ('xrandr', '--current', '--verbose'): xrandr(orientation),
         }
     )
 
@@ -172,7 +172,7 @@ def test_reads_display_orientation(
 ) -> None:
     output = xrandr(orientation, primary)
     monkeypatch.setattr(
-        toggle, 'run', FakeRun({('xrandr', '--query', '--verbose'): output})
+        toggle, 'run', FakeRun({('xrandr', '--current', '--verbose'): output})
     )
 
     assert toggle.get_orientation() == orientation
@@ -183,7 +183,7 @@ def test_unreadable_orientation_raises_a_clear_error(
 ) -> None:
     output = 'eDP connected (normal left inverted right x axis y axis)\n'
     monkeypatch.setattr(
-        toggle, 'run', FakeRun({('xrandr', '--query', '--verbose'): output})
+        toggle, 'run', FakeRun({('xrandr', '--current', '--verbose'): output})
     )
 
     with pytest.raises(toggle.ToggleError, match='orientation'):
