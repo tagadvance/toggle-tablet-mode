@@ -416,6 +416,44 @@ def test_restore_attempts_every_step_when_some_fail(
     assert 'toggle-tablet-mode: touch failed' in err
 
 
+def test_failure_while_leaving_tablet_mode_restores_laptop_mode(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_subprocess: FakeSubprocess,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run = interleaved(
+        fake_run(keyboard=0, touchpad=0, orientation='left'), fake_subprocess
+    )
+    run.failures[enable('12', '1')] = toggle.ToggleError('keyboard went away')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 1
+    assert run.changes() == [enable('12', '1'), *RESTORE, osk('false')]
+    assert 'toggle-tablet-mode: keyboard went away' in capsys.readouterr().err
+
+
+def test_failed_rotation_after_re_enabling_input_restores_laptop_mode(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    run = interleaved(
+        fake_run(keyboard=0, touchpad=0, orientation='left'), fake_subprocess
+    )
+    run.failures[rotate('normal')] = toggle.ToggleError('xrandr -o normal failed')
+    monkeypatch.setattr(toggle, 'run', run)
+
+    assert toggle.main(['left']) == 1
+    assert run.changes() == [
+        enable('12', '1'),
+        enable('11', '1'),
+        rotate('normal'),
+        *RESTORE,
+        osk('false'),
+    ]
+
+
 def test_unexpected_error_restores_laptop_mode_and_propagates(
     toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
