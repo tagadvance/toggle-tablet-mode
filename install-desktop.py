@@ -22,6 +22,7 @@ def quote_exec_argument(argument: str) -> str:
 def main() -> None:
     dir_path = os.path.dirname(os.path.realpath(__file__))
     script = quote_exec_argument(os.path.join(dir_path, 'toggle-tablet-mode.py'))
+    icon_dir = dir_path.replace('\\', '\\\\')
     applications = os.path.expanduser('~/.local/share/applications')
     os.makedirs(applications, exist_ok=True)
     for name, argument, title in LAUNCHERS:
@@ -37,7 +38,7 @@ Terminal=false
 Exec={script}{argument}
 Name={title}
 Comment={title}
-Icon={dir_path}/{name}.png
+Icon={icon_dir}/{name}.png
 """
             )
         os.chmod(path, stat.S_IREAD | stat.S_IWRITE)

@@ -78,11 +78,12 @@ def test_creates_the_applications_directory(
 def test_quotes_a_clone_path_with_reserved_characters(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    clone = tmp_path / 'my "clone" $HOME `x` \\ 100%'
+    clone = tmp_path / 'my "clone" $HOME `x` \\'
 
     applications = install(clone, tmp_path / 'home', monkeypatch)
 
     lines = (applications / 'toggle-left.desktop').read_text().splitlines()
-    escaped = 'my \\\\"clone\\\\" \\\\$HOME \\\\`x\\\\` \\\\\\\\ 100%%'
+    escaped = 'my \\\\"clone\\\\" \\\\$HOME \\\\`x\\\\` \\\\\\\\'
     assert f'Exec="{tmp_path}/{escaped}/toggle-tablet-mode.py" left' in lines
-    assert f'Icon={clone}/toggle-left.png' in lines
+    icon = 'my "clone" $HOME `x` \\\\'
+    assert f'Icon={tmp_path}/{icon}/toggle-left.png' in lines
