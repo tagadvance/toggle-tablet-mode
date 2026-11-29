@@ -198,6 +198,7 @@ def test_invalid_argument_changes_nothing(
     toggle: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
     args: list[str],
 ) -> None:
     run = fake_run()
@@ -205,6 +206,7 @@ def test_invalid_argument_changes_nothing(
 
     assert toggle.main(args) == 2
     assert run.calls == []
+    assert fake_subprocess.gsettings == []
     assert (
         'usage: toggle-tablet-mode.py [left|right|inverted]' in capsys.readouterr().err
     )
@@ -470,6 +472,7 @@ def test_missing_device_changes_nothing(
     toggle: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
 ) -> None:
     run = fake_run()
     run.responses[('xinput', '--list')] = XINPUT_LIST.replace('Touchpad', 'Mouse')
@@ -477,6 +480,7 @@ def test_missing_device_changes_nothing(
 
     assert toggle.main(['left']) == 1
     assert run.changes() == []
+    assert fake_subprocess.gsettings == []
     assert "no input device named like 'Touchpad'" in capsys.readouterr().err
 
 
