@@ -796,7 +796,10 @@ def test_gnome_config_rotates_the_built_in_panel(
     ]
 
 
-def test_gnome_config_leaves_an_external_monitor_alone(toggle: ModuleType) -> None:
+def test_gnome_config_copies_an_external_monitor_unchanged(
+    toggle: ModuleType,
+) -> None:
+    # whether GNOME accepts the resulting layout is not modelled; a rejection falls back to xrandr
     assert toggle.gnome_logical_monitors(LAPTOP_AND_EXTERNAL, 'right') == [
         (0, 0, 1.0, 3, True, [('eDP', '1920x1080@60', {})]),
         (1920, 0, 1.25, 0, False, [('HDMI-1', '2560x1440@60', {})]),
