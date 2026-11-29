@@ -65,6 +65,15 @@ On desktops other than GNOME, a locked screen in tablet mode needs a USB keyboar
 rm ~/.local/share/applications/toggle{,-left,-right,-inverted}.desktop
 ```
 
+## Why not automatic?
+The launchers are manual because Linux cannot detect the fold or the screen orientation on the hardware this was written for. On an HP ENVY x360 15-ds1xxx (Ryzen 4000 series), checked on kernels 6.12 and 7.3:
+
+* The `hp_wmi` driver advertises a tablet mode switch, but it never changes state. The firmware does not implement the query the driver relies on.
+* The firmware reports the hinge and the accelerometer through the AMD Sensor Fusion Hub. The `amd_sfh` driver finds no sensors, and forcing them with `amd_sfh.sensor_mask=5` does not help.
+* HP's own accelerometer device (`HPQ6007`) is declared by the firmware, but `hp_accel` cannot read a sensor behind it.
+
+Other models may behave differently. To check yours, run `sudo evtest` on the "HP WMI hotkeys" device and fold the screen, and look for devices under `/sys/bus/iio/devices`. Folding the screen fully back once left the built-in keyboard and touchpad unresponsive until a restart, while this script was not running. The likely cause is the laptop's firmware disabling them, but this was observed only once and was not reproduced.
+
 ## Inspiration
 The following two Ask Ubuntu questions served as the inspiration for this script.
  
