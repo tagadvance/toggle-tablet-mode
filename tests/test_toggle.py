@@ -1,5 +1,6 @@
 import subprocess
-from types import ModuleType
+import sys
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -251,10 +252,28 @@ def interleaved(run: FakeRun, fake_subprocess: FakeSubprocess) -> FakeRun:
     return run
 
 
-def expected_changes(state: str, display: str) -> list[tuple[str, ...]]:
+def gnome(orientation: str) -> tuple[str, ...]:
+    return ('gnome', orientation)
+
+
+def gnome_available(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch, run: FakeRun
+) -> None:
+    """Makes rotating through GNOME succeed and record into the run calls."""
+
+    def rotate_with_gnome(orientation: str) -> bool:
+        run.calls.append(gnome(orientation))
+        return True
+
+    monkeypatch.setattr(toggle, 'rotate_with_gnome', rotate_with_gnome)
+
+
+def expected_changes(
+    state: str, display: str, rotation: Any = rotate
+) -> list[tuple[str, ...]]:
     """Input is enabled before rotating and disabled only after rotating."""
     input_changes = [enable('12', state), enable('11', state)]
-    display_changes = [rotate(display), touch(display)]
+    display_changes = [rotation(display), touch(display)]
     if state == '1':
         return [*input_changes, *display_changes]
     return [*display_changes, *input_changes]
@@ -617,3 +636,224 @@ def test_failing_gsettings_changes_nothing_else(
     assert run.changes() == expected_changes('0', 'left')
     assert fake_subprocess.gsettings == [osk('true')]
     assert notifications == []
+
+
+@pytest.mark.parametrize(
+    ('keyboard', 'current', 'requested', 'state', 'display'),
+    [
+        (1, 'normal', 'left', '0', 'left'),
+        (0, 'left', 'left', '1', 'normal'),
+        (1, 'normal', None, '0', 'normal'),
+        (0, 'inverted', None, '1', 'normal'),
+    ],
+)
+def test_gnome_rotates_instead_of_xrandr_when_available(
+    toggle: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    keyboard: int,
+    current: str,
+    requested: str | None,
+    state: str,
+    display: str,
+) -> None:
+    run = fake_run(keyboard=keyboard, touchpad=keyboard, orientation=current)
+    monkeypatch.setattr(toggle, 'run', run)
+    gnome_available(toggle, monkeypatch, run)
+
+    assert toggle.main([requested] if requested else []) == 0
+    assert run.changes() == expected_changes(state, display, gnome)
+
+
+def test_xrandr_rotates_when_gnome_is_unavailable(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = fake_run()
+    monkeypatch.setattr(toggle, 'run', run)
+    monkeypatch.setattr(toggle, 'rotate_with_gnome', lambda orientation: False)
+
+    assert toggle.main(['left']) == 0
+    assert run.changes() == expected_changes('0', 'left')
+
+
+def test_restore_rotates_through_gnome_when_available(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = fake_run()
+    run.failures[enable('11', '0')] = toggle.ToggleError('touchpad went away')
+    monkeypatch.setattr(toggle, 'run', run)
+    gnome_available(toggle, monkeypatch, run)
+
+    assert toggle.main(['left']) == 1
+    assert run.changes()[-4:] == [
+        enable('12', '1'),
+        enable('11', '1'),
+        gnome('normal'),
+        touch('normal'),
+    ]
+
+
+def test_restore_falls_back_to_xrandr_when_gnome_is_unavailable(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = fake_run()
+    monkeypatch.setattr(toggle, 'run', run)
+    monkeypatch.setattr(toggle, 'rotate_with_gnome', lambda orientation: False)
+
+    toggle.restore_laptop_mode('12', '11', ['8'])
+
+    assert run.changes() == RESTORE
+
+
+EDP = ('eDP', 'VENDOR', 'PRODUCT', 'SERIAL')
+HDMI = ('HDMI-1', 'VENDOR', 'PRODUCT', 'SERIAL')
+
+
+def mode(mode_id: str, current: bool = False) -> tuple[Any, ...]:
+    properties = {'is-current': True} if current else {}
+    width, height = (int(n) for n in mode_id.partition('@')[0].split('x'))
+    return (mode_id, width, height, 60.0, 1.0, [1.0, 2.0], properties)
+
+
+LAPTOP_ONLY: tuple[Any, ...] = (
+    7,
+    [(EDP, [mode('1280x720@60'), mode('1920x1080@60', current=True)], {})],
+    [(0, 0, 1.0, 0, True, [EDP], {})],
+    {},
+)
+
+LAPTOP_AND_EXTERNAL: tuple[Any, ...] = (
+    8,
+    [
+        (EDP, [mode('1920x1080@60', current=True)], {}),
+        (HDMI, [mode('2560x1440@60', current=True), mode('1920x1080@60')], {}),
+    ],
+    [
+        (0, 0, 1.0, 0, True, [EDP], {}),
+        (1920, 0, 1.25, 0, False, [HDMI], {}),
+    ],
+    {},
+)
+
+EXTERNAL_ONLY: tuple[Any, ...] = (
+    9,
+    [(HDMI, [mode('2560x1440@60', current=True)], {})],
+    [(0, 0, 1.0, 0, True, [HDMI], {})],
+    {},
+)
+
+
+@pytest.mark.parametrize(
+    ('orientation', 'transform'),
+    [('normal', 0), ('left', 1), ('inverted', 2), ('right', 3)],
+)
+def test_gnome_config_rotates_the_built_in_panel(
+    toggle: ModuleType, orientation: str, transform: int
+) -> None:
+    assert toggle.gnome_logical_monitors(LAPTOP_ONLY, orientation) == [
+        (0, 0, 1.0, transform, True, [('eDP', '1920x1080@60', {})]),
+    ]
+
+
+def test_gnome_config_leaves_an_external_monitor_alone(toggle: ModuleType) -> None:
+    assert toggle.gnome_logical_monitors(LAPTOP_AND_EXTERNAL, 'right') == [
+        (0, 0, 1.0, 3, True, [('eDP', '1920x1080@60', {})]),
+        (1920, 0, 1.25, 0, False, [('HDMI-1', '2560x1440@60', {})]),
+    ]
+
+
+def test_gnome_config_without_a_built_in_panel_is_not_applicable(
+    toggle: ModuleType,
+) -> None:
+    assert toggle.gnome_logical_monitors(EXTERNAL_ONLY, 'left') is None
+
+
+class FakeProxy:
+    """Stands in for the DisplayConfig D-Bus proxy."""
+
+    def __init__(self, state: tuple[Any, ...]) -> None:
+        self.state = state
+        self.failure: Exception | None = None
+        self.calls: list[tuple[str, Any]] = []
+
+    def call_sync(self, method: str, parameters: Any, *args: Any) -> Any:
+        self.calls.append((method, parameters))
+        if method == 'GetCurrentState':
+            return SimpleNamespace(unpack=lambda: self.state)
+        if self.failure is not None:
+            raise self.failure
+        return None
+
+
+def fake_gi(monkeypatch: pytest.MonkeyPatch, proxy: FakeProxy) -> list[Any]:
+    """Installs a fake PyGObject and returns the arguments the proxy was made with."""
+    created: list[Any] = []
+
+    def new_sync(*args: Any) -> FakeProxy:
+        created.extend(args)
+        return proxy
+
+    gio = SimpleNamespace(
+        BusType=SimpleNamespace(SESSION='session'),
+        DBusProxyFlags=SimpleNamespace(NONE=0),
+        DBusCallFlags=SimpleNamespace(NONE=0),
+        bus_get_sync=lambda bus_type: f'{bus_type} bus',
+        DBusProxy=SimpleNamespace(new_sync=new_sync),
+    )
+    glib = SimpleNamespace(Variant=lambda signature, value: (signature, value))
+    monkeypatch.setitem(sys.modules, 'gi', SimpleNamespace())
+    monkeypatch.setitem(
+        sys.modules, 'gi.repository', SimpleNamespace(Gio=gio, GLib=glib)
+    )
+    return created
+
+
+def test_gnome_applies_a_temporary_config(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proxy = FakeProxy(LAPTOP_ONLY)
+    created = fake_gi(monkeypatch, proxy)
+
+    assert toggle.rotate_with_gnome('left') is True
+    assert created == [
+        'session bus',
+        0,
+        None,
+        'org.gnome.Mutter.DisplayConfig',
+        '/org/gnome/Mutter/DisplayConfig',
+        'org.gnome.Mutter.DisplayConfig',
+        None,
+    ]
+    assert proxy.calls == [
+        ('GetCurrentState', None),
+        (
+            'ApplyMonitorsConfig',
+            (
+                '(uua(iiduba(ssa{sv}))a{sv})',
+                (7, 1, [(0, 0, 1.0, 1, True, [('eDP', '1920x1080@60', {})])], {}),
+            ),
+        ),
+    ]
+
+
+def test_gnome_is_unavailable_without_pygobject(toggle: ModuleType) -> None:
+    assert toggle.rotate_with_gnome('left') is False
+
+
+def test_gnome_is_unavailable_without_a_built_in_panel(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proxy = FakeProxy(EXTERNAL_ONLY)
+    fake_gi(monkeypatch, proxy)
+
+    assert toggle.rotate_with_gnome('left') is False
+    assert proxy.calls == [('GetCurrentState', None)]
+
+
+def test_gnome_is_unavailable_when_the_config_is_rejected(
+    toggle: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proxy = FakeProxy(LAPTOP_ONLY)
+    proxy.failure = RuntimeError('Logical monitors not adjacent')
+    fake_gi(monkeypatch, proxy)
+
+    assert toggle.rotate_with_gnome('left') is False

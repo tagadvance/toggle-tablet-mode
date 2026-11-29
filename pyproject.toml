@@ -24,3 +24,7 @@ testpaths = ["tests"]
 python_version = "3.11"
 strict = true
 files = ["toggle-tablet-mode.py", "install-desktop.py", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["gi.*"]
+ignore_missing_imports = true

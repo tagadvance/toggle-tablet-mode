@@ -1,5 +1,6 @@
 import importlib.util
 import subprocess
+import sys
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -42,7 +43,8 @@ class FakeRun:
         return [
             c
             for c in self.calls
-            if c[:2] in (('xinput', 'set-prop'), ('xrandr', '-o'), ('gsettings', 'set'))
+            if c[0] == 'gnome'
+            or c[:2] in (('xinput', 'set-prop'), ('xrandr', '-o'), ('gsettings', 'set'))
         ]
 
 
@@ -81,3 +83,10 @@ def fake_subprocess(monkeypatch: pytest.MonkeyPatch) -> FakeSubprocess:
 @pytest.fixture
 def notifications(fake_subprocess: FakeSubprocess) -> list[list[str]]:
     return fake_subprocess.notifications
+
+
+@pytest.fixture(autouse=True)
+def no_gnome(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hides PyGObject so no test ever reaches the real display configuration."""
+    monkeypatch.setitem(sys.modules, 'gi', None)
+    monkeypatch.setitem(sys.modules, 'gi.repository', None)

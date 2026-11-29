@@ -3,6 +3,9 @@
 import re
 import subprocess
 import sys
+from collections.abc import Callable
+from functools import partial
+from typing import Any
 
 ORIENTATIONS = ('left', 'right', 'inverted')
 TOUCH_MATRICES = {
@@ -11,6 +14,7 @@ TOUCH_MATRICES = {
     'right': '0 1 0 -1 0 1 0 0 1',
     'inverted': '-1 0 1 0 -1 1 0 0 1',
 }
+GNOME_TRANSFORMS = {'normal': 0, 'left': 1, 'inverted': 2, 'right': 3}
 
 
 class ToggleError(Exception):
@@ -96,18 +100,25 @@ def toggle(orientation: str | None) -> None:
 
 def restore_laptop_mode(keyboard: str, touchpad: str, touchscreens: list[str]) -> None:
     matrix = TOUCH_MATRICES['normal'].split()
-    steps = [
-        ('xinput', 'set-prop', keyboard, 'Device Enabled', '1'),
-        ('xinput', 'set-prop', touchpad, 'Device Enabled', '1'),
-        ('xrandr', '-o', 'normal'),
+    steps: list[Callable[[], object]] = [
+        partial(run, 'xinput', 'set-prop', keyboard, 'Device Enabled', '1'),
+        partial(run, 'xinput', 'set-prop', touchpad, 'Device Enabled', '1'),
+        partial(rotate_display, 'normal'),
         *(
-            ('xinput', 'set-prop', device, 'Coordinate Transformation Matrix', *matrix)
+            partial(
+                run,
+                'xinput',
+                'set-prop',
+                device,
+                'Coordinate Transformation Matrix',
+                *matrix,
+            )
             for device in touchscreens
         ),
     ]
     for step in steps:
         try:
-            run(*step)
+            step()
         except Exception as e:
             print(f'toggle-tablet-mode: restore failed: {e}', file=sys.stderr)
     set_screen_keyboard(False)
@@ -168,10 +179,79 @@ def get_touchscreens() -> list[str]:
 
 
 def set_display_orientation(orientation: str, touchscreens: list[str]) -> None:
-    run('xrandr', '-o', orientation)
+    rotate_display(orientation)
+    # GNOME never maps the touchscreen, whichever way the display was rotated
     matrix = TOUCH_MATRICES[orientation].split()
     for device in touchscreens:
         run('xinput', 'set-prop', device, 'Coordinate Transformation Matrix', *matrix)
+
+
+def rotate_display(orientation: str) -> None:
+    if not rotate_with_gnome(orientation):
+        run('xrandr', '-o', orientation)
+
+
+def rotate_with_gnome(orientation: str) -> bool:
+    # GNOME resets a rotation it did not apply itself when the lid closes,
+    # so ask it to rotate; anything short of success falls back to xrandr
+    try:
+        from gi.repository import Gio, GLib
+
+        proxy = Gio.DBusProxy.new_sync(
+            Gio.bus_get_sync(Gio.BusType.SESSION),
+            Gio.DBusProxyFlags.NONE,
+            None,
+            'org.gnome.Mutter.DisplayConfig',
+            '/org/gnome/Mutter/DisplayConfig',
+            'org.gnome.Mutter.DisplayConfig',
+            None,
+        )
+        state = proxy.call_sync(
+            'GetCurrentState', None, Gio.DBusCallFlags.NONE, -1, None
+        ).unpack()
+        logical_monitors = gnome_logical_monitors(state, orientation)
+        if logical_monitors is None:
+            return False
+        # temporary (1) survives a lid close but not a reboot; persistent would be 2
+        temporary = 1
+        proxy.call_sync(
+            'ApplyMonitorsConfig',
+            GLib.Variant(
+                '(uua(iiduba(ssa{sv}))a{sv})',
+                (state[0], temporary, logical_monitors, {}),
+            ),
+            Gio.DBusCallFlags.NONE,
+            -1,
+            None,
+        )
+    except Exception:
+        return False
+    return True
+
+
+def gnome_logical_monitors(
+    state: tuple[Any, ...], orientation: str
+) -> list[tuple[Any, ...]] | None:
+    # copies GetCurrentState's layout with only the built-in panel rotated
+    _serial, monitors, logical_monitors, _properties = state
+    current_modes = {
+        spec[0]: mode[0]
+        for spec, modes, _ in monitors
+        for mode in modes
+        if mode[6].get('is-current')
+    }
+    rotated = False
+    config = []
+    for x, y, scale, transform, primary, specs, _ in logical_monitors:
+        connectors = [spec[0] for spec in specs]
+        if any(connector.startswith('eDP') for connector in connectors):
+            transform = GNOME_TRANSFORMS[orientation]
+            rotated = True
+        monitor_modes: list[tuple[str, str, dict[str, Any]]] = [
+            (c, current_modes[c], {}) for c in connectors
+        ]
+        config.append((x, y, scale, transform, primary, monitor_modes))
+    return config if rotated else None
 
 
 def run(*args: str) -> str:
