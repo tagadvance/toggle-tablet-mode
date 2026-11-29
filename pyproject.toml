@@ -1,8 +1,8 @@
 [dependency-groups]
 dev = [
-    "mypy",
-    "pytest",
-    "ruff",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
 ]
 
 [tool.ruff]
