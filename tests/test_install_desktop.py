@@ -87,3 +87,13 @@ def test_quotes_a_clone_path_with_reserved_characters(
     assert f'Exec="{tmp_path}/{escaped}/toggle-tablet-mode.py" left' in lines
     icon = 'my "clone" $HOME `x` \\\\'
     assert f'Icon={tmp_path}/{icon}/toggle-left.png' in lines
+
+
+def test_refuses_a_clone_path_with_a_percent_sign(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(SystemExit) as refusal:
+        install(tmp_path / '100% clone', tmp_path / 'home', monkeypatch)
+
+    assert '%' in str(refusal.value)
+    assert not (tmp_path / 'home/.local/share/applications').exists()
